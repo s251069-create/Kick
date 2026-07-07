@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>末日生存：極限走位神作</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020617;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+        /* 確保畫布滿版且定位正確 */
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: white;
+            z-index: 20;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        #upgrade-menu {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(15, 23, 42, 0.95);
+            padding: 2rem;
+            border-radius: 1.5rem;
+            border: 3px solid #38bdf8;
+            text-align: center;
+            z-index: 100;
+            width: 90%;
+            max-width: 450px;
+            box-shadow: 0 0 50px rgba(56, 189, 248, 0.3);
+        }
+        .upgrade-card {
+            background: #1e293b;
+            border: 2px solid #334155;
+            padding: 1.2rem;
+            margin: 0.75rem 0;
+            border-radius: 1rem;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .upgrade-card:hover {
+            border-color: #38bdf8;
+            background: #0f172a;
+            transform: translateY(-3px);
+        }
+        .upgrade-card:active {
+            transform: scale(0.95);
+        }
+        #joystick-container {
+            position: absolute;
+            bottom: 50px;
+            left: 50px;
+            width: 140px;
+            height: 140px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 50%;
+            display: none;
+            pointer-events: auto;
+            border: 2px solid rgba(56, 189, 248, 0.2);
+            backdrop-filter: blur(4px);
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 60px;
+            height: 60px;
+            background: radial-gradient(circle, #38bdf8 0%, #0369a1 100%);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-layer p-6">
+        <div class="flex justify-between items-start">
+            <div class="bg-black/40 p-3 rounded-xl backdrop-blur-md border border-white/10">
+                <div class="text-2xl font-black text-sky-400 tracking-wider">時間: <span id="timer">05:00</span></div>
+                <div class="w-48 h-2 bg-slate-700 rounded-full mt-2 overflow-hidden">
+                    <div id="exp-bar" class="h-full bg-sky-400 transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 uppercase tracking-widest">能量晶體收集進度</div>
+            </div>
+            <div class="text-right">
+                <div class="text-xl font-bold text-red-500 drop-shadow-md">生命值: <span id="hp">100</span></div>
+                <div class="text-sm font-mono text-slate-300">等級: <span id="level">1</span></div>
+                <div class="text-sm font-mono text-slate-300">擊殺數: <span id="total-kills">0</span></div>
+            </div>
+        </div>
+
+        <div id="joystick-container" class="interactive">
+            <div id="joystick-knob"></div>
+        </div>
+
+        <!-- 升級選單 -->
+        <div id="upgrade-menu" class="interactive">
+            <h2 class="text-3xl font-black mb-6 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500 italic">獲得新技能！</h2>
+            <div id="upgrade-options" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- 開始畫面 -->
+        <div id="start-screen" class="absolute inset-0 flex flex-col items-center justify-center bg-black/40 interactive z-[150]">
+            <h1 class="text-5xl font-black text-sky-400 mb-2 italic tracking-wider text-center px-4">末日生存：走位對決</h1>
+            <p class="text-slate-200 mb-8 max-w-md text-center text-sm leading-relaxed px-6 font-semibold drop-shadow">
+                擊敗怪物會掉落「能量晶體」，必須主動走位拾取才能獲得經驗！<br>
+                注意躲避紅色的「天罰爆炸預警區」與敵方的「紅色彈幕」！
+            </p>
+            <button onclick="startGame()" class="px-12 py-4 bg-sky-500 hover:bg-sky-400 text-white font-black text-xl rounded-full transition-all hover:scale-115 active:scale-95 shadow-[0_0_25px_rgba(56,189,248,0.6)]">
+                開啟極限走位試玩
+            </button>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div id="game-over" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black/90 backdrop-blur-xl interactive z-[200]">
+            <h1 id="status-title" class="text-6xl font-black text-red-600 mb-2 italic">戰鬥結束</h1>
+            <p id="final-stats" class="text-xl mb-10 text-slate-400 font-mono text-center leading-relaxed"></p>
+            <button onclick="resetGame()" class="group relative px-12 py-5 bg-sky-600 hover:bg-sky-500 rounded-full font-black text-2xl transition-all hover:scale-110 active:scale-95 shadow-[0_0_30px_rgba(2,132,199,0.5)]">
+                再戰一場
+            </button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI 元素
+        const timerEl = document.getElementById('timer');
+        const hpEl = document.getElementById('hp');
+        const levelEl = document.getElementById('level');
+        const totalKillsEl = document.getElementById('total-kills');
+        const expBar = document.getElementById('exp-bar');
+        const upgradeMenu = document.getElementById('upgrade-menu');
+        const upgradeOptions = document.getElementById('upgrade-options');
+        const gameOverScreen = document.getElementById('game-over');
+        const startScreen = document.getElementById('start-screen');
+        const joystickContainer = document.getElementById('joystick-container');
+        const joystickKnob = document.getElementById('joystick-knob');
+
+        let gameState, lastTime, survivalSeconds, totalKills, killsToNextLevel, currentKills, level;
+        let player, keys, bullets, boomerangs, enemies, particles, shieldAngle;
+        let gems, enemyBullets, hazardZones, lastHazardSpawn;
+        let isTouchDevice = false, joystickActive = false, joystickBaseX = 0, joystickBaseY = 0, moveX = 0, moveY = 0;
+
+        const ENEMY_CONFIGS = [
+            { level: 1, hp: 2, color: '#2dd4bf', radius: 16, speed: 2.0, shootRate: 0 },
+            { level: 2, hp: 5, color: '#facc15', radius: 18, speed: 1.7, shootRate: 2000 }, // 每 2 秒朝玩家射擊
+            { level: 3, hp: 8, color: '#fb923c', radius: 22, speed: 1.4, shootRate: 1500 }, // 每 1.5 秒射擊
+            { level: 4, hp: 15, color: '#ef4444', radius: 26, speed: 1.2, shootRate: 1200 }, // 射速更快
+            { level: 5, hp: 30, color: '#a855f7', radius: 32, speed: 0.9, shootRate: 1000 }
+        ];
+
+        function resetGame() {
+            gameState = 'startScreen';
+            survivalSeconds = 300; 
+            totalKills = 0;
+            killsToNextLevel = 10; // 起始需要 10 顆晶體升級
+            currentKills = 0;
+            level = 1;
+
+            // 採用世界座標系統，玩家出生在世界座標 (0, 0)
+            player = {
+                worldX: 0, 
+                worldY: 0,
+                radius: 20,
+                color: '#38bdf8',
+                hp: 100,
+                maxHp: 100,
+                speed: 7.5,               // 高移動速度，便於走位
+                bulletSpeed: 14,          
+                fireRate: 1,              // 發癲射擊
+                lastFired: 0,
+                shieldLevel: 0,
+                boomerangLevel: 0,
+                magnetRange: 60,          // 拾取磁鐵範圍（初始 60）
+                isInvincible: false,      
+                lastHitTime: 0,           
+                invincibilityDuration: 800 
+            };
+
+            keys = {};
+            bullets = [];
+            boomerangs = [];
+            enemies = [];
+            particles = [];
+            gems = [];                    // 能量晶體列表
+            enemyBullets = [];            // 敵方彈幕列表
+            hazardZones = [];             // 預警區域列表
+            shieldAngle = 0;
+            lastHazardSpawn = 0;
+
+            gameOverScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            upgradeMenu.style.display = 'none';
+            
+            isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+            if (isTouchDevice) joystickContainer.style.display = 'block';
+
+            // 確保一開始就安全初始化時間
+            lastTime = performance.now();
+        }
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            gameState = 'playing';
+            lastTime = performance.now();
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        window.addEventListener('keydown', e => { if (gameState === 'playing') keys[e.code] = true; });
+        window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+        // 搖桿手勢控制
+        joystickContainer.addEventListener('touchstart', (e) => {
+            if (gameState !== 'playing') return;
+            joystickActive = true;
+            const rect = joystickContainer.getBoundingClientRect();
+            joystickBaseX = rect.left + rect.width / 2;
+            joystickBaseY = rect.top + rect.height / 2;
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (joystickActive && gameState === 'playing') {
+                const touch = e.touches[0];
+                const dx = touch.clientX - joystickBaseX;
+                const dy = touch.clientY - joystickBaseY;
+                const dist = Math.hypot(dx, dy);
+                const maxDist = 50;
+                const ratio = dist > maxDist ? maxDist / dist : 1;
+                moveX = (dx * ratio) / maxDist;
+                moveY = (dy * ratio) / maxDist;
+                joystickKnob.style.transform = `translate(calc(-50% + ${dx * ratio}px), calc(-50% + ${dy * ratio}px))`;
+                e.preventDefault();
+            }
+        }, { passive: false });
+        window.addEventListener('touchend', () => {
+            joystickActive = false; moveX = 0; moveY = 0;
+            joystickKnob.style.transform = `translate(-50%, -50%)`;
+        });
+
+        // 能量晶體類（掉落物）
+        class Gem {
+            constructor(worldX, worldY, xp = 1) {
+                this.worldX = worldX;
+                this.worldY = worldY;
+                this.radius = 6;
+                this.color = '#38bdf8';
+                this.xp = xp;
+                this.isAttracted = false; // 是否被磁鐵吸引
+            }
+            update() {
+                const dist = Math.hypot(player.worldX - this.worldX, player.worldY - this.worldY);
+                if (dist < player.magnetRange) {
+                    this.isAttracted = true;
+                }
+                if (this.isAttracted) {
+                    // 朝玩家方向加速飛去
+                    const angle = Math.atan2(player.worldY - this.worldY, player.worldX - this.worldX);
+                    this.worldX += Math.cos(angle) * 12;
+                    this.worldY += Math.sin(angle) * 12;
+                }
+            }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                if (screenX < -20 || screenX > canvas.width + 20 || screenY < -20 || screenY > canvas.height + 20) return;
+
+                ctx.save();
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 敵方彈幕類
+        class EnemyBullet {
+            constructor(worldX, worldY, angle) {
+                this.worldX = worldX;
+                this.worldY = worldY;
+                this.radius = 7;
+                this.speed = 4.5; // 移動慢，方便玩家走位躲閃
+                this.vx = Math.cos(angle) * this.speed;
+                this.vy = Math.sin(angle) * this.speed;
+            }
+            update() {
+                this.worldX += this.vx;
+                this.worldY += this.vy;
+            }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                if (screenX < -20 || screenX > canvas.width + 20 || screenY < -20 || screenY > canvas.height + 20) return;
+
+                ctx.save();
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#ef4444';
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 天罰預警區域類
+        class HazardZone {
+            constructor(worldX, worldY) {
+                this.worldX = worldX;
+                this.worldY = worldY;
+                this.radius = 110;
+                this.timer = 0;
+                this.maxTimer = 100; // 約 1.6 秒預警時間
+                this.exploded = false;
+                this.explosionDuration = 15; // 爆炸視覺殘留 15 影格
+            }
+            update(timestamp) {
+                if (!this.exploded) {
+                    this.timer++;
+                    if (this.timer >= this.maxTimer) {
+                        this.exploded = true;
+                        this.timer = 0;
+                        // 判定是否炸到玩家
+                        const dist = Math.hypot(player.worldX - this.worldX, player.worldY - this.worldY);
+                        if (dist < this.radius + player.radius) {
+                            if (!player.isInvincible) {
+                                player.hp -= 20; // 爆炸造成 20 點高傷害
+                                player.isInvincible = true;
+                                player.lastHitTime = timestamp;
+                                if (player.hp <= 0) endGame(false);
+                            }
+                        }
+                    }
+                } else {
+                    this.timer++;
+                }
+            }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+
+                if (!this.exploded) {
+                    // 預警紅圈
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    // 內部逐漸填滿紅色
+                    ctx.fillStyle = `rgba(239, 68, 68, ${0.1 + (this.timer / this.maxTimer) * 0.35})`;
+                    ctx.fill();
+                    ctx.restore();
+                } else if (this.timer < this.explosionDuration) {
+                    // 爆炸衝擊波
+                    ctx.save();
+                    const ratio = 1 - (this.timer / this.explosionDuration);
+                    ctx.fillStyle = `rgba(249, 115, 22, ${ratio})`;
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = `rgba(239, 68, 68, ${ratio})`;
+                    ctx.lineWidth = 5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        class Particle {
+            constructor(worldX, worldY, color) {
+                this.worldX = worldX; this.worldY = worldY; this.color = color;
+                this.radius = Math.random() * 3 + 1;
+                this.vx = (Math.random() - 0.5) * 8;
+                this.vy = (Math.random() - 0.5) * 8;
+                this.alpha = 1;
+            }
+            update() { this.worldX += this.vx; this.worldY += this.vy; this.alpha -= 0.02; }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.fill(); ctx.restore();
+            }
+        }
+
+        class Bullet {
+            constructor(worldX, worldY, angle) {
+                this.worldX = worldX; this.worldY = worldY; this.radius = 5;
+                this.vx = Math.cos(angle) * player.bulletSpeed;
+                this.vy = Math.sin(angle) * player.bulletSpeed;
+            }
+            update() { this.worldX += this.vx; this.worldY += this.vy; }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                ctx.beginPath(); ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#fde047';
+                ctx.shadowBlur = 10; ctx.shadowColor = '#fde047';
+                ctx.fill(); ctx.shadowBlur = 0;
+            }
+        }
+
+        class Boomerang {
+            constructor(angle) {
+                this.angle = angle; this.distance = 0; this.maxDistance = 250;
+                this.returning = false; this.rotation = 0; this.active = true;
+                this.radius = 15; this.damageDealt = new Set();
+                this.worldX = player.worldX;
+                this.worldY = player.worldY;
+            }
+            update() {
+                this.rotation += 0.4;
+                let step = 8;
+                if (!this.returning) {
+                    this.distance += step;
+                    if (this.distance >= this.maxDistance) this.returning = true;
+                } else {
+                    this.distance -= step;
+                    if (this.distance <= 0) this.active = false;
+                }
+                this.worldX = player.worldX + Math.cos(this.angle) * this.distance;
+                this.worldY = player.worldY + Math.sin(this.angle) * this.distance;
+            }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                ctx.save(); ctx.translate(screenX, screenY); ctx.rotate(this.rotation);
+                ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 5;
+                ctx.beginPath(); ctx.moveTo(-15, -15); ctx.lineTo(15, 0); ctx.lineTo(-15, 15); ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        class Enemy {
+            constructor() {
+                const angle = Math.random() * Math.PI * 2;
+                const spawnDist = Math.max(canvas.width, canvas.height) * 0.7;
+                this.worldX = player.worldX + Math.cos(angle) * spawnDist;
+                this.worldY = player.worldY + Math.sin(angle) * spawnDist;
+
+                const elapsed = 300 - survivalSeconds;
+                let roll = Math.random();
+                let config;
+                if (elapsed > 200 && roll < 0.3) config = ENEMY_CONFIGS[4];
+                else if (elapsed > 150 && roll < 0.4) config = ENEMY_CONFIGS[3];
+                else if (elapsed > 100 && roll < 0.5) config = ENEMY_CONFIGS[2];
+                else if (elapsed > 50 && roll < 0.6) config = ENEMY_CONFIGS[1];
+                else config = ENEMY_CONFIGS[0];
+
+                this.level = config.level;
+                this.hp = config.hp; this.maxHp = config.hp;
+                this.radius = config.radius; this.color = config.color;
+                this.speed = config.speed + (Math.random() * 0.5);
+                this.shootRate = config.shootRate;
+                this.lastShotTime = 0;
+            }
+            update(timestamp) {
+                const angle = Math.atan2(player.worldY - this.worldY, player.worldX - this.worldX);
+                this.worldX += Math.cos(angle) * this.speed;
+                this.worldY += Math.sin(angle) * this.speed;
+
+                // 遠程怪獸射擊邏輯
+                if (this.shootRate > 0 && timestamp - this.lastShotTime > this.shootRate) {
+                    // 朝玩家方向發射緩慢的子彈
+                    enemyBullets.push(new EnemyBullet(this.worldX, this.worldY, angle));
+                    this.lastShotTime = timestamp;
+                }
+            }
+            draw() {
+                const screenX = this.worldX - player.worldX + canvas.width / 2;
+                const screenY = this.worldY - player.worldY + canvas.height / 2;
+                if (screenX < -100 || screenX > canvas.width + 100 || screenY < -100 || screenY > canvas.height + 100) return;
+                
+                ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+                ctx.beginPath(); ctx.arc(screenX, screenY, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.fill(); ctx.shadowBlur = 0;
+                
+                if (this.hp < this.maxHp) {
+                    const barWidth = this.radius * 2;
+                    ctx.fillStyle = '#334155'; ctx.fillRect(screenX - barWidth/2, screenY - this.radius - 12, barWidth, 5);
+                    ctx.fillStyle = '#ef4444'; ctx.fillRect(screenX - barWidth/2, screenY - this.radius - 12, barWidth * (this.hp/this.maxHp), 5);
+                }
+            }
+        }
+
+        function spawnExplosion(worldX, worldY, color) {
+            for(let i=0; i<15; i++) particles.push(new Particle(worldX, worldY, color));
+        }
+
+        function handleUpgrades() {
+            gameState = 'upgrading';
+            upgradeMenu.style.display = 'block';
+            upgradeOptions.innerHTML = '';
+            const options = [
+                { id: 'shield', name: '反物質盾', desc: '增加一個圍繞身的守護力場', icon: '🛡️' },
+                { id: 'boom', name: '紫色風暴', desc: '有機會在開火時額外射出迴旋標', icon: '🌀' },
+                { id: 'magnet', name: '磁重力力場', desc: '擴大拾取晶體的範圍 (+50 範圍)', icon: '🧲' },
+                { id: 'speed', name: '噴射引擎', desc: '提升角色移動速度 (+1.5)', icon: '⚡' },
+                { id: 'heal', name: '維修無人機', desc: '恢復 50% 的生命值', icon: '🛠️' }
+            ];
+            options.sort(() => 0.5 - Math.random()).slice(0, 3).forEach(opt => {
+                const card = document.createElement('div');
+                card.className = 'upgrade-card interactive';
+                card.innerHTML = `<div class="text-xl font-bold text-white">${opt.icon} ${opt.name}</div><div class="text-sm text-slate-400 mt-1">${opt.desc}</div>`;
+                card.onclick = () => {
+                    if (opt.id === 'shield') player.shieldLevel++;
+                    if (opt.id === 'boom') player.boomerangLevel++;
+                    if (opt.id === 'magnet') player.magnetRange += 50;
+                    if (opt.id === 'speed') player.speed += 1.5;
+                    if (opt.id === 'heal') player.hp = Math.min(player.maxHp, player.hp + 50);
+                    level++; currentKills = 0; killsToNextLevel = Math.floor(killsToNextLevel * 1.25) + 3;
+                    gameState = 'playing'; upgradeMenu.style.display = 'none'; lastTime = performance.now();
+                };
+                upgradeOptions.appendChild(card);
+            });
+        }
+
+        function gameLoop(timestamp) {
+            // --- 動態檢測並強制對齊瀏覽器寬高 ---
+            if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+
+            const dt = lastTime ? (timestamp - lastTime) : 0;
+            if (gameState === 'playing') {
+                lastTime = timestamp;
+            }
+
+            ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製格線背景
+            const gridSize = 100;
+            const offsetX = (-player.worldX % gridSize + gridSize) % gridSize;
+            const offsetY = (-player.worldY % gridSize + gridSize) % gridSize;
+
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = offsetX; x < canvas.width; x += gridSize) { ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); }
+            for (let y = offsetY; y < canvas.height; y += gridSize) { ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); }
+            ctx.stroke();
+
+            if (gameState === 'playing') {
+                survivalSeconds -= dt / 1000;
+                if (survivalSeconds <= 0) endGame(true);
+
+                // 無敵計時器更新
+                if (player.isInvincible && timestamp - player.lastHitTime > player.invincibilityDuration) {
+                    player.isInvincible = false;
+                }
+
+                // 移動控制
+                let dx = 0, dy = 0;
+                if (isTouchDevice) {
+                    dx = moveX;
+                    dy = moveY;
+                } else {
+                    if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+                    if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+                    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+                    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+                }
+
+                if (dx !== 0 || dy !== 0) {
+                    const length = Math.hypot(dx, dy);
+                    player.worldX += (dx / length) * player.speed;
+                    player.worldY += (dy / length) * player.speed;
+                }
+
+                // 自動防衛射擊
+                let nearest = null, minDist = 800;
+                enemies.forEach(e => {
+                    const d = Math.hypot(e.worldX - player.worldX, e.worldY - player.worldY);
+                    if (d < minDist) { minDist = d; nearest = e; }
+                });
+                if (nearest && timestamp - player.lastFired > player.fireRate) {
+                    const ang = Math.atan2(nearest.worldY - player.worldY, nearest.worldX - player.worldX);
+                    bullets.push(new Bullet(player.worldX, player.worldY, ang));
+                    if (player.boomerangLevel > 0 && Math.random() < 0.02) boomerangs.push(new Boomerang(ang));
+                    player.lastFired = timestamp;
+                }
+
+                // 隨機在玩家周遭生成怪獸
+                if (Math.random() < 0.085 + (300 - survivalSeconds) * 0.0006) {
+                    enemies.push(new Enemy());
+                }
+
+                // 隨機在玩家附近產生天罰爆炸預警區（強迫位移走位）
+                if (timestamp - lastHazardSpawn > Math.max(1200, 3000 - (300 - survivalSeconds) * 10)) {
+                    // 產生在玩家附近（前、後、左、右）
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 50 + Math.random() * 250;
+                    const hzX = player.worldX + Math.cos(angle) * dist;
+                    const hzY = player.worldY + Math.sin(angle) * dist;
+                    hazardZones.push(new HazardZone(hzX, hzY));
+                    lastHazardSpawn = timestamp;
+                }
+
+                // 護盾旋轉
+                shieldAngle += 0.08;
+
+                // 更新與判定天罰預警區
+                for (let i = hazardZones.length - 1; i >= 0; i--) {
+                    const hz = hazardZones[i];
+                    hz.update(timestamp);
+                    if (hz.exploded && hz.timer >= hz.explosionDuration) {
+                        hazardZones.splice(i, 1);
+                    }
+                }
+
+                // 子彈碰撞檢測
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    const b = bullets[i]; b.update();
+                    let hit = false;
+                    for (let j = enemies.length - 1; j >= 0; j--) {
+                        const e = enemies[j];
+                        if (Math.hypot(b.worldX - e.worldX, b.worldY - e.worldY) < b.radius + e.radius) {
+                            e.hp--; hit = true;
+                            if (e.hp <= 0) {
+                                spawnExplosion(e.worldX, e.worldY, e.color);
+                                // 擊殺後，原地生成能量晶體！
+                                gems.push(new Gem(e.worldX, e.worldY));
+                                enemies.splice(j, 1); totalKills++;
+                            }
+                            break;
+                        }
+                    }
+                    if (hit || Math.hypot(b.worldX - player.worldX, b.worldY - player.worldY) > 1200) bullets.splice(i, 1);
+                }
+
+                // 敵方彈幕碰撞玩家判定
+                for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                    const eb = enemyBullets[i];
+                    eb.update();
+                    const dist = Math.hypot(player.worldX - eb.worldX, player.worldY - eb.worldY);
+                    if (dist < player.radius + eb.radius) {
+                        if (!player.isInvincible) {
+                            player.hp -= 8; // 受到敵方彈幕傷害 8
+                            player.isInvincible = true;
+                            player.lastHitTime = timestamp;
+                            if (player.hp <= 0) endGame(false);
+                        }
+                        enemyBullets.splice(i, 1);
+                    } else if (Math.hypot(eb.worldX - player.worldX, eb.worldY - player.worldY) > 1200) {
+                        enemyBullets.splice(i, 1);
+                    }
+                }
+
+                // 晶體（Gems）拾取與磁力邏輯
+                for (let i = gems.length - 1; i >= 0; i--) {
+                    const g = gems[i];
+                    g.update();
+                    const dist = Math.hypot(player.worldX - g.worldX, player.worldY - g.worldY);
+                    if (dist < player.radius + g.radius) {
+                        currentKills += g.xp; // 獲得經驗
+                        gems.splice(i, 1);
+                    }
+                }
+
+                // 迴旋標飛行與傷害檢測
+                for (let i = boomerangs.length - 1; i >= 0; i--) {
+                    const b = boomerangs[i]; b.update();
+                    enemies.forEach((e, j) => {
+                        if (!b.damageDealt.has(e) && Math.hypot(b.worldX - e.worldX, b.worldY - e.worldY) < b.radius + e.radius) {
+                            e.hp -= 2; b.damageDealt.add(e);
+                            if (e.hp <= 0) {
+                                spawnExplosion(e.worldX, e.worldY, e.color);
+                                gems.push(new Gem(e.worldX, e.worldY));
+                                enemies.splice(j, 1); totalKills++;
+                            }
+                        }
+                    });
+                    if (!b.active) boomerangs.splice(i, 1);
+                }
+
+                // 防禦盾環繞與傷害檢測
+                if (player.shieldLevel > 0) {
+                    for (let s=0; s<player.shieldLevel; s++) {
+                        const ang = shieldAngle + (Math.PI * 2 / player.shieldLevel) * s;
+                        const sx = player.worldX + Math.cos(ang) * 90, sy = player.worldY + Math.sin(ang) * 90;
+                        enemies.forEach((e, j) => {
+                            if (Math.hypot(sx - e.worldX, sy - e.worldY) < 15 + e.radius) {
+                                e.hp -= 0.5; if (e.hp <= 0) { spawnExplosion(e.worldX, e.worldY, e.color); gems.push(new Gem(e.worldX, e.worldY)); enemies.splice(j, 1); totalKills++; }
+                            }
+                        });
+                        const shieldScreenX = sx - player.worldX + canvas.width / 2;
+                        const shieldScreenY = sy - player.worldY + canvas.height / 2;
+                        ctx.beginPath(); ctx.arc(shieldScreenX, shieldScreenY, 14, 0, Math.PI * 2);
+                        ctx.fillStyle = '#4ade80'; ctx.fill();
+                    }
+                }
+
+                // 玩家受怪獸碰撞與失敗判定
+                enemies.forEach(e => {
+                    e.update(timestamp);
+                    if (Math.hypot(player.worldX - e.worldX, player.worldY - e.worldY) < player.radius + e.radius) {
+                        if (!player.isInvincible) {
+                            player.hp -= 10; 
+                            player.isInvincible = true;
+                            player.lastHitTime = timestamp;
+                            if (player.hp <= 0) endGame(false);
+                        }
+                    }
+                });
+
+                if (currentKills >= killsToNextLevel) handleUpgrades();
+            }
+
+            // 繪製
+            gems.forEach(g => g.draw());
+            hazardZones.forEach(hz => hz.draw());
+            enemies.forEach(e => e.draw());
+            bullets.forEach(b => b.draw());
+            enemyBullets.forEach(eb => eb.draw());
+            boomerangs.forEach(b => b.draw());
+            particles.forEach((p, i) => { p.update(); p.draw(); if (p.alpha <= 0) particles.splice(i, 1); });
+
+            // 繪製玩家核心（永遠繪製在螢幕正中央）
+            let shouldDrawPlayer = true;
+            if (player && player.isInvincible) {
+                shouldDrawPlayer = Math.floor(timestamp / 150) % 2 === 0;
+            }
+
+            if (shouldDrawPlayer && player) {
+                const px = canvas.width / 2; 
+                const py = canvas.height / 2;
+                ctx.beginPath(); ctx.arc(px, py, player.radius, 0, Math.PI * 2);
+                ctx.fillStyle = player.color; ctx.shadowBlur = 20; ctx.shadowColor = player.color; ctx.fill();
+                ctx.beginPath(); ctx.arc(px, py, player.radius * 0.6, 0, Math.PI * 2);
+                ctx.fillStyle = 'white'; ctx.fill(); ctx.shadowBlur = 0;
+            }
+
+            updateUI();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateUI() {
+            const m = Math.floor(Math.max(0, survivalSeconds) / 60), s = Math.floor(Math.max(0, survivalSeconds) % 60);
+            timerEl.innerText = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            hpEl.innerText = Math.ceil(Math.max(0, player.hp));
+            levelEl.innerText = level;
+            totalKillsEl.innerText = totalKills;
+            expBar.style.width = `${(currentKills / killsToNextLevel) * 100}%`;
+        }
+
+        function endGame(vic) {
+            gameState = 'over';
+            gameOverScreen.classList.remove('hidden');
+            const t = document.getElementById('status-title');
+            t.innerText = vic ? "傳奇生還！" : "戰役失敗";
+            t.className = vic ? "text-6xl font-black text-green-500 mb-2 italic" : "text-6xl font-black text-red-600 mb-2 italic";
+            document.getElementById('final-stats').innerHTML = `生存時間: ${300 - Math.floor(survivalSeconds)} 秒<br>最終擊殺數: ${totalKills}<br>最終等級: LV.${level}`;
+        }
+
+        // 啟動流程
+        resize(); 
+        resetGame(); 
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
